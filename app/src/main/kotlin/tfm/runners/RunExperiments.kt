@@ -8,6 +8,7 @@ import games.planetwars.core.GameParams
 import games.planetwars.core.Player
 import tfm.evaluation.ExperimentRunner
 import tfm.evaluation.ExperimentResult
+import tfm.agents.GreedyAgent
 import java.io.File
 
 private fun csvRow(vararg values: Any): String =
@@ -27,11 +28,11 @@ fun main() {
 
     // Agent factories
     val createA: () -> PlanetWarsAgent = {
-        GreedyHeuristicAgent()
+        GreedyAgent()
     }
 
     val createB: () -> PlanetWarsAgent = {
-        DoNothingAgent()
+        GreedyHeuristicAgent()
     }
 
     // 50 seeds: from 42 to 91
@@ -46,7 +47,7 @@ fun main() {
 
     // Output file
     val file = File(
-        "results/tfm/validation_greedy_vs_do_nothing.csv"
+        "results/tfm/greedy_vs_original_greedy.csv"
     )
 
     file.parentFile.mkdirs()
