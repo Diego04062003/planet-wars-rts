@@ -111,4 +111,5 @@ tasks.register<JavaExec>("runVisualGame") {
 tasks.register<JavaExec>("runExperiments") {
     mainClass.set("tfm.runners.RunExperimentsKt")
     classpath = sourceSets["main"].runtimeClasspath
+    workingDir = rootProject.projectDir
 }

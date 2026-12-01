@@ -13,5 +13,7 @@ data class ExperimentResult(
     val ships1: Double,
     val ships2: Double,
     val avgDecisionTime1Ms: Double,
-    val avgDecisionTime2Ms: Double
+    val avgDecisionTime2Ms: Double,
+    val invalidActions1: Int,
+    val invalidActions2: Int
 )

@@ -19,7 +19,16 @@ class ExperimentRunner(
             seed
         ).createGame()
 
-        val model = ForwardModel(initialState, params)
+        var invalidActions1 = 0
+        var invalidActions2 = 0
+
+        val model = ForwardModel(initialState, params) { event ->
+            when (event.player) {
+                Player.Player1 -> invalidActions1++
+                Player.Player2 -> invalidActions2++
+                else -> Unit
+            }
+        }
 
         // Initialize both agents
         agent1.prepareToPlayAs(Player.Player1, params)
@@ -86,7 +95,10 @@ class ExperimentRunner(
 
             avgDecisionTime2Ms =
                 totalTime2.toDouble() /
-                maxOf(decisions, 1) / 1_000_000
+                maxOf(decisions, 1) / 1_000_000,
+
+            invalidActions1 = invalidActions1,
+            invalidActions2 = invalidActions2
         )
     }
 }
