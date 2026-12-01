@@ -10,13 +10,17 @@ import tfm.evaluation.ExperimentRunner
 import tfm.evaluation.ExperimentResult
 import tfm.agents.GreedyAgent
 import java.io.File
+import games.planetwars.agents.random.PureRandomAgent
+import games.planetwars.agents.random.CarefulRandomAgent
+import games.planetwars.agents.random.BetterRandomAgent
+import games.planetwars.agents.evo.SimpleEvoAgent
 
 private fun csvRow(vararg values: Any): String =
     values.joinToString(",") {
         "\"${it.toString().replace("\"", "\"\"")}\""
     }
 
-fun main() {
+fun main(args: Array<String>) {
 
     // Experimental configuration
     val params = GameParams(
@@ -31,12 +35,26 @@ fun main() {
         GreedyAgent()
     }
 
-    val createB: () -> PlanetWarsAgent = {
-        GreedyHeuristicAgent()
-    }
+    val opponents = mapOf<String, () -> PlanetWarsAgent>(
+        "do_nothing" to { DoNothingAgent() },
+        "pure_random" to { PureRandomAgent() },
+        "careful_random" to { CarefulRandomAgent() },
+        "better_random" to { BetterRandomAgent() },
+        "original_greedy" to { GreedyHeuristicAgent() },
+        "simple_evo" to { SimpleEvoAgent() }
+    )
+
+    val opponent = args.firstOrNull() ?: "original_greedy"
+
+    val createB = opponents[opponent]
+        ?: error("Unknown opponent: $opponent")
 
     // 50 seeds: from 42 to 91
-    val seeds = 42L until 92L
+    val seedCount = args.getOrNull(1)?.toInt() ?: 50
+
+    require(seedCount > 0)
+
+    val seeds = 42L until (42L + seedCount)
 
     var wins = 0
     var losses = 0
@@ -47,7 +65,7 @@ fun main() {
 
     // Output file
     val file = File(
-        "results/tfm/greedy_vs_original_greedy.csv"
+        "results/tfm/greedy_vs_${opponent}_${seedCount * 2}_games.csv"
     )
 
     file.parentFile.mkdirs()

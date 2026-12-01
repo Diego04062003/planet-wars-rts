@@ -1,0 +1,5 @@
+seed,agent1,agent2,focal_player,winner,ticks,planets1,planets2,ships1,ships2,avg_decision_time1_ms,avg_decision_time2_ms,invalid_actions1,invalid_actions2
+"42","TFM Greedy Agent","EvoAgent-200-20-0.5-true","Player1","Player2","1117","0","20","0.0","307.8356156741187","0.012012981199641897","0.6063592658907788","0","0"
+"42","EvoAgent-200-20-0.5-true","TFM Greedy Agent","Player2","Player1","950","20","0","299.129511571183","0.0","0.52678","0.006461578947368421","0","0"
+"43","TFM Greedy Agent","EvoAgent-200-20-0.5-true","Player1","Player1","1149","20","0","427.6510429881215","0.0","0.0011822454308093996","0.42498825065274154","0","0"
+"43","EvoAgent-200-20-0.5-true","TFM Greedy Agent","Player2","Player2","1333","0","20","0.0","379.17721839300015","0.4074657164291073","0.0014102025506376595","0","0"
