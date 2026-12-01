@@ -105,3 +105,10 @@ tasks.register<JavaExec>("runVisualGame") {
     mainClass.set("games.planetwars.view.RunVisualGameKt")
     classpath = sourceSets["main"].runtimeClasspath
 }
+
+
+
+tasks.register<JavaExec>("runExperiments") {
+    mainClass.set("tfm.runners.RunExperimentsKt")
+    classpath = sourceSets["main"].runtimeClasspath
+}
