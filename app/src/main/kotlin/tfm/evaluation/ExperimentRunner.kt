@@ -1,13 +1,16 @@
 package tfm.evaluation
 
 import games.planetwars.agents.Action
-import games.planetwars.agents.PlanetWarsAgent
+import games.planetwars.agents.UnifiedPlanetWarsAgent
+import tfm.observation.Observability
+import tfm.observation.observationFor
 import games.planetwars.core.*
 import kotlin.math.ceil
 
 class ExperimentRunner(
     private val params: GameParams,
-    private val decisionBudgetMs: Double = 20.0
+    private val decisionBudgetMs: Double = 20.0,
+    private val observability: Observability = Observability.FULL
 ) {
     private fun percentile95(times: List<Long>): Double {
         if (times.isEmpty()) return 0.0
@@ -16,8 +19,8 @@ class ExperimentRunner(
     }
 
     fun runGame(
-        agent1: PlanetWarsAgent,
-        agent2: PlanetWarsAgent,
+        agent1: UnifiedPlanetWarsAgent,
+        agent2: UnifiedPlanetWarsAgent,
         seed: Long
     ): ExperimentResult {
         val initialState = GameStateFactory(params, seed).createGame()
@@ -39,16 +42,16 @@ class ExperimentRunner(
         var attemptedActions2 = 0
 
         while (!model.isTerminal()) {
-            val state1 = model.state.deepCopy()
-            val state2 = model.state.deepCopy()
+            val observation1 = observationFor(model.state, Player.Player1, observability)
+            val observation2 = observationFor(model.state, Player.Player2, observability)
 
             val start1 = System.nanoTime()
-            val action1 = agent1.getAction(state1)
+            val action1 = agent1.getAction(observation1)
             val elapsed1 = System.nanoTime() - start1
             times1.add(elapsed1)
 
             val start2 = System.nanoTime()
-            val action2 = agent2.getAction(state2)
+            val action2 = agent2.getAction(observation2)
             val elapsed2 = System.nanoTime() - start2
             times2.add(elapsed2)
 

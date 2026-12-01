@@ -3,6 +3,8 @@ package tfm.runners
 import competition_entry.GreedyHeuristicAgent
 import games.planetwars.agents.DoNothingAgent
 import games.planetwars.agents.PlanetWarsAgent
+import games.planetwars.agents.UnifiedPlanetWarsAgent
+import games.planetwars.agents.asUnified
 import games.planetwars.agents.evo.SimpleEvoAgent
 import games.planetwars.agents.random.*
 import games.planetwars.core.GameParams
@@ -10,14 +12,20 @@ import games.planetwars.core.Player
 import tfm.agents.GreedyAgent
 import tfm.evaluation.ExperimentResult
 import tfm.evaluation.ExperimentRunner
+import tfm.observation.Observability
+import tfm.observation.MidpointHiddenInfoSampler
 import java.io.File
 import java.time.Instant
 import java.util.UUID
 
 private data class AgentSpec(
     val stochastic: Boolean,
-    val create: () -> PlanetWarsAgent
+    val create: (GameParams) -> UnifiedPlanetWarsAgent
 )
+
+// All legacy agents use exactly the same deterministic imputation policy.
+private fun legacyAgent(stochastic: Boolean, create: () -> PlanetWarsAgent): AgentSpec =
+    AgentSpec(stochastic) { params -> create().asUnified(MidpointHiddenInfoSampler(params)) }
 
 private fun csvRow(vararg values: Any): String = values.joinToString(",") {
     "\"${it.toString().replace("\"", "\"\"")}\""
@@ -33,22 +41,24 @@ private fun git(vararg args: String): String = try {
 
 fun main(args: Array<String>) {
     // Existing argument order preserved; additional arguments are optional.
-    // opponent count startSeed phase focal scenario repetitions
+    // opponent count startSeed phase focal scenario repetitions observability
+    require(args.size <= 8) { "Expected at most 8 arguments" }
     val opponent = args.getOrNull(0) ?: "original_greedy"
     val seedCount = args.getOrNull(1)?.toInt() ?: 50
     val startSeed = args.getOrNull(2)?.toLong() ?: 42L
     val phase = args.getOrNull(3) ?: "development"
     val focal = args.getOrNull(4) ?: "greedy"
     val scenario = args.getOrNull(5) ?: "standard"
+    val observability = Observability.parse(args.getOrNull(7) ?: "full")
 
     val agents = mapOf(
-        "greedy" to AgentSpec(false) { GreedyAgent() },
-        "do_nothing" to AgentSpec(false) { DoNothingAgent() },
-        "pure_random" to AgentSpec(true) { PureRandomAgent() },
-        "careful_random" to AgentSpec(true) { CarefulRandomAgent() },
-        "better_random" to AgentSpec(true) { BetterRandomAgent() },
-        "original_greedy" to AgentSpec(false) { GreedyHeuristicAgent() },
-        "simple_evo" to AgentSpec(true) { SimpleEvoAgent() }
+        "greedy" to legacyAgent(false) { GreedyAgent() },
+        "do_nothing" to legacyAgent(false) { DoNothingAgent() },
+        "pure_random" to legacyAgent(true) { PureRandomAgent() },
+        "careful_random" to legacyAgent(true) { CarefulRandomAgent() },
+        "better_random" to legacyAgent(true) { BetterRandomAgent() },
+        "original_greedy" to legacyAgent(false) { GreedyHeuristicAgent() },
+        "simple_evo" to legacyAgent(true) { SimpleEvoAgent() }
     )
     val a = agents[focal] ?: error("Unknown focal agent: $focal")
     val b = agents[opponent] ?: error("Unknown opponent: $opponent")
@@ -78,18 +88,22 @@ fun main(args: Array<String>) {
     }
 
     val budgetMs = 20.0
-    val runner = ExperimentRunner(params, budgetMs)
+    val runner = ExperimentRunner(params, budgetMs, observability)
     val commit = git("rev-parse", "HEAD")
     val gitStatus = git("status", "--porcelain", "--untracked-files=normal")
     val warmupSeeds = listOf(9000L, 9001L)
     val runId = Instant.now().toString().replace(":", "-") + "_" + UUID.randomUUID().toString().take(8)
-    val directory = File("results/tfm/$phase/$scenario/${focal}_vs_${opponent}/$runId")
+    val directory = File("results/tfm/$phase/$scenario/${observability.cliName}/${focal}_vs_${opponent}/$runId")
     check(directory.mkdirs()) { "Could not create fresh result directory: $directory" }
     val file = File(directory, "games.csv")
     File(directory, "metadata.txt").writeText("""
         run_id=$runId
         phase=$phase
         scenario=$scenario
+        observability=${observability.cliName}
+        include_transporter_locations=true
+        legacy_hidden_info_policy=${if (observability == Observability.PARTIAL) "deterministic_initial_range_midpoint_v1" else "none"}
+        latency_scope=getAction_including_agent_adapter_excluding_observation_creation
         focal=$focal
         opponent=$opponent
         map_seed_start=$startSeed
@@ -112,8 +126,8 @@ fun main(args: Array<String>) {
 
     // Warm up both roles in this JVM, without recording these games.
     for (seed in warmupSeeds) {
-        runner.runGame(a.create(), b.create(), seed)
-        runner.runGame(b.create(), a.create(), seed)
+        runner.runGame(a.create(params), b.create(params), seed)
+        runner.runGame(b.create(params), a.create(params), seed)
     }
 
     var wins = 0
@@ -128,7 +142,7 @@ fun main(args: Array<String>) {
             "avg_decision_time1_ms,avg_decision_time2_ms,invalid_actions1,invalid_actions2," +
             "growth1,growth2,decisions,attempted_actions1,attempted_actions2," +
             "p95_decision_time1_ms,p95_decision_time2_ms,max_decision_time1_ms,max_decision_time2_ms," +
-            "over_budget1,over_budget2\n"
+            "over_budget1,over_budget2,observability\n"
         )
         fun record(r: ExperimentResult, focalPlayer: Player, repetition: Int) {
             when (r.winner) {
@@ -144,20 +158,20 @@ fun main(args: Array<String>) {
                 r.avgDecisionTime1Ms, r.avgDecisionTime2Ms, r.invalidActions1, r.invalidActions2,
                 r.growth1, r.growth2, r.decisions, r.attemptedActions1, r.attemptedActions2,
                 r.p95DecisionTime1Ms, r.p95DecisionTime2Ms, r.maxDecisionTime1Ms, r.maxDecisionTime2Ms,
-                r.overBudget1, r.overBudget2
+                r.overBudget1, r.overBudget2, observability.cliName
             ) + "\n")
         }
         for (seed in seeds) {
             for (rep in 1..repetitions) {
-                record(runner.runGame(a.create(), b.create(), seed), Player.Player1, rep)
-                record(runner.runGame(b.create(), a.create(), seed), Player.Player2, rep)
+                record(runner.runGame(a.create(params), b.create(params), seed), Player.Player1, rep)
+                record(runner.runGame(b.create(params), a.create(params), seed), Player.Player2, rep)
             }
             writer.flush()
         }
     }
     val total = wins + losses + draws
     check(total == seedCount * repetitions * 2)
-    println("===== BATCH RESULTS ($focal vs $opponent) =====")
+    println("===== BATCH RESULTS ($focal vs $opponent, ${observability.cliName}) =====")
     println("Games: $total")
     println("Wins: $wins (${100.0 * wins / total}%)")
     println("Losses: $losses (${100.0 * losses / total}%)")
